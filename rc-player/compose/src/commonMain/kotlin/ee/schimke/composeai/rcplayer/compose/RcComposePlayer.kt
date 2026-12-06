@@ -4629,7 +4629,7 @@ private fun Modifier.applyAndroidXScroll(
         scrollState.maxValue in 1 until Int.MAX_VALUE
       }
     }
-  val boundary = nestedScroll(connection)
+  val boundary = boundUnboundedScrollAxis(operation.direction).nestedScroll(connection)
   val scrolled =
     if (operation.direction == RcScrollModifier.VERTICAL) {
       boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
@@ -4653,6 +4653,31 @@ private fun Modifier.applyAndroidXScroll(
     }
   return scrolled.semantics { rcScrollOffset = scrollOffset }
 }
+
+/**
+ * Gives a scroll whose own axis arrives unbounded a finite maximum on that axis, so Compose's
+ * `verticalScroll`/`horizontalScroll` measures it instead of throwing. AndroidX allows a scroll
+ * inside a same-axis scroll (a `ColumnLayout` lays its children out over the scroll's own
+ * dimension), and the outer scroll measures its content unbounded; there the inner scroll wraps its
+ * content and has nothing to scroll, as Compose's scroll sizes itself to `min(content, maximum)`. A
+ * bounded axis passes through unchanged.
+ */
+private fun Modifier.boundUnboundedScrollAxis(direction: Int): Modifier = layout { measurable, c ->
+  val vertical = direction == RcScrollModifier.VERTICAL
+  val constraints =
+    when {
+      vertical && !c.hasBoundedHeight ->
+        Constraints.fitPrioritizingHeight(c.minWidth, c.maxWidth, c.minHeight, UNBOUNDED_SCROLL_MAX)
+      !vertical && !c.hasBoundedWidth ->
+        Constraints.fitPrioritizingWidth(c.minWidth, UNBOUNDED_SCROLL_MAX, c.minHeight, c.maxHeight)
+      else -> c
+    }
+  val placeable = measurable.measure(constraints)
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** The largest finite maximum: `fitPrioritizing*` clamps it to what [Constraints] can hold. */
+private const val UNBOUNDED_SCROLL_MAX = Int.MAX_VALUE - 1
 
 /** Keep a scrollable remote container's same-axis remainder inside the player. */
 internal class RcScrollBoundaryConnection(
