@@ -21,7 +21,9 @@ public final class ee/schimke/composeai/rcplayer/compose/RcBranch {
 
 public final class ee/schimke/composeai/rcplayer/compose/RcBundledTypefaceLoader : ee/schimke/composeai/rcplayer/compose/RcTypefaceLoader {
 	public static final field $stable I
-	public fun <init> (Ljava/util/Map;)V
+	public fun <init> (Ljava/util/Map;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getFallbackFamilies ()Ljava/util/List;
 	public fun getFamilies ()Ljava/util/Set;
 	public fun typeface (Ljava/lang/String;Lee/schimke/composeai/rcplayer/compose/RcFontVariations;)Landroidx/compose/ui/text/font/FontFamily;
 }
@@ -1129,6 +1131,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcTimeSourceLocalKt {
 
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcTypefaceLoader {
 	public static final field Companion Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader$Companion;
+	public fun getFallbackFamilies ()Ljava/util/List;
 	public abstract fun getFamilies ()Ljava/util/Set;
 	public abstract fun typeface (Ljava/lang/String;Lee/schimke/composeai/rcplayer/compose/RcFontVariations;)Landroidx/compose/ui/text/font/FontFamily;
 	public static synthetic fun typeface$default (Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Ljava/lang/String;Lee/schimke/composeai/rcplayer/compose/RcFontVariations;ILjava/lang/Object;)Landroidx/compose/ui/text/font/FontFamily;
@@ -1140,6 +1143,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcTypefaceLoader$Compan
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcTypefaceLoader$DefaultImpls {
+	public static fun getFallbackFamilies (Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;)Ljava/util/List;
 	public static synthetic fun typeface$default (Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Ljava/lang/String;Lee/schimke/composeai/rcplayer/compose/RcFontVariations;ILjava/lang/Object;)Landroidx/compose/ui/text/font/FontFamily;
 }
 

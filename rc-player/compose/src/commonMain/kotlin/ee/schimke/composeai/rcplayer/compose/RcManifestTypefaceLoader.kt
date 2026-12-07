@@ -49,8 +49,8 @@ public class RcManifestTypefaceLoader(private val fetchBytes: suspend (url: Stri
       .rethrowCancellation()
       .getOrElse { emptyList() }
     if (entries.isEmpty()) return RcTypefaceLoader.Empty
-    val faces = buildFaces(directory, entries)
-    val loader = RcBundledTypefaceLoader(faces)
+    val (faces, fallbackFaces) = buildFaces(directory, entries)
+    val loader = RcBundledTypefaceLoader(faces, fallbackFaces)
     cached = directory to loader
     return loader
   }
@@ -58,7 +58,7 @@ public class RcManifestTypefaceLoader(private val fetchBytes: suspend (url: Stri
   private suspend fun buildFaces(
     directory: String,
     entries: List<RcManifestFace>,
-  ): Map<String, RcFontFaces> = buildMap {
+  ): Pair<Map<String, RcFontFaces>, List<RcFontFaces>> {
     // A variable family lists one file once per weight; fetch it once.
     val fetched = mutableMapOf<String, ByteArray>()
 
@@ -83,25 +83,37 @@ public class RcManifestTypefaceLoader(private val fetchBytes: suspend (url: Stri
       .getOrNull()
 
     val byFamily = entries.groupBy { it.family }
-    byFamily.forEach { (family, group) -> facesFor(group)?.let { put(family.lowercase(), it) } }
-
-    // `role` names what a family is *for*. The default-role family answers to two keys: its own
-    // name, registered above so `google:Roboto Flex` resolves, and the literal `"default"` a
-    // document asks for when it names no family at all — which is what every CoreText in the
-    // remote-m3 catalog does. Keying by name alone left `"default"` unresolvable and dropped all of
-    // that text to Compose's built-in face; that is the bug this file exists to stop repeating per
-    // host. See [rcResolveTypeface], which is the other half of the same contract.
-    if (!containsKey(RC_DEFAULT_FAMILY)) {
-      byFamily.entries
-        .firstOrNull { (_, group) -> group.any { it.role == "default" } }
-        ?.let { (family, group) ->
-          (get(family.lowercase()) ?: facesFor(group))?.let { put(RC_DEFAULT_FAMILY, it) }
+    val fallbackFaces = mutableListOf<RcFontFaces>()
+    val faces = buildMap {
+      byFamily.forEach { (family, group) ->
+        facesFor(group)?.let { loaded ->
+          put(family.lowercase(), loaded)
+          if (group.any { it.role == RC_FALLBACK_ROLE }) {
+            fallbackFaces += loaded
+          }
         }
+      }
+
+      // `role` names what a family is *for*. The default-role family answers to two keys: its own
+      // name, registered above so `google:Roboto Flex` resolves, and the literal `"default"` a
+      // document asks for when it names no family at all — which is what every CoreText in the
+      // remote-m3 catalog does. Keying by name alone left `"default"` unresolvable and dropped all
+      // of that text to Compose's built-in face; that is the bug this file exists to stop repeating
+      // per host. See [rcResolveTypeface], which is the other half of the same contract.
+      if (!containsKey(RC_DEFAULT_FAMILY)) {
+        byFamily.entries
+          .firstOrNull { (_, group) -> group.any { it.role == "default" } }
+          ?.let { (family, group) ->
+            (get(family.lowercase()) ?: facesFor(group))?.let { put(RC_DEFAULT_FAMILY, it) }
+          }
+      }
     }
+    return faces to fallbackFaces
   }
 
   private companion object {
     const val MANIFEST_NAME = "fonts.json"
+    const val RC_FALLBACK_ROLE = "fallback"
   }
 }
 

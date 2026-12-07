@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.ComposeViewport
 import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
@@ -45,6 +46,7 @@ import ee.schimke.composeai.rcplayer.threed.Rc3DRenderer
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import ee.schimke.composeai.rcplayer.trace.setRcPlatformTracingEnabled
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.io.encoding.Base64
@@ -235,6 +237,7 @@ private fun PlayerContent(theme: RcPlayerTheme) {
   }
 
   val request = loadRequest
+  val fontFamilyResolver = LocalFontFamilyResolver.current
   LaunchedEffect(request) {
     val source = request.source
     // Drop the previous document before fetching the next: the player leaves composition, so no
@@ -256,6 +259,10 @@ private fun PlayerContent(theme: RcPlayerTheme) {
             // player is handed a loader that only looks things up. `RcTypefaceLoader.typeface` is
             // called during composition and draw and cannot suspend.
             val typefaces = withTimeout(8_000) { loadHostTypefaces() }
+            for (fallback in typefaces.fallbackFamilies) {
+              runCatching { fontFamilyResolver.preload(fallback) }
+                .onFailure { if (it is CancellationException) throw it }
+            }
             document
               .composeSupportReport(
                 RcOperationProfiles.CMP_WASM_ALPHA18,

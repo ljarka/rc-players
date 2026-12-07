@@ -239,6 +239,43 @@ class RcManifestTypefaceLoaderTest {
     assertTrue(faces.all { it.role == "default" })
   }
 
+  @Test
+  fun fallbackRoleFamiliesAreExposedWithoutReplacingTheDefaultRole() = runTest {
+    val manifestWithFallback =
+      """
+      {
+        "version": 1,
+        "families": [
+          { "name": "Roboto Flex", "role": "default",
+            "fonts": [{ "file": "RobotoFlex.ttf", "weight": 400 }] },
+          { "name": "Noto Color Emoji", "role": "fallback",
+            "fonts": [{ "file": "NotoColorEmoji.ttf", "weight": 400 }] },
+          { "name": "Noto Sans Symbols", "role": "fallback",
+            "fonts": [{ "file": "NotoSansSymbols.ttf", "weight": 400 }] }
+        ]
+      }
+      """
+        .trimIndent()
+
+    val loader =
+      RcManifestTypefaceLoader(RecordingFetcher(manifestWithFallback)::fetch).load("./fonts/")
+
+    assertEquals(2, loader.fallbackFamilies.size)
+    assertTrue("default" in loader.families)
+    assertTrue("noto color emoji" in loader.families)
+    assertSame(
+      (loader as RcBundledTypefaceLoader).facesFor("roboto flex"),
+      loader.facesFor("default"),
+    )
+  }
+
+  @Test
+  fun aManifestWithoutFallbackRolesYieldsNoFallbackFamilies() = runTest {
+    val loader = RcManifestTypefaceLoader(RecordingFetcher(manifest)::fetch).load("./fonts/")
+
+    assertTrue(loader.fallbackFamilies.isEmpty())
+  }
+
   private fun rcResolveTypefaceOrNull(name: String?, loader: RcTypefaceLoader): FontFamily? =
     rcResolveTypeface(name, fontFamilyId = -1, embedded = RcDocumentFonts.Empty, loader = loader)
       .takeIf { it != FontFamily.Default }

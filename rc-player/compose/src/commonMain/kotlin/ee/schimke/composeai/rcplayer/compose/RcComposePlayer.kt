@@ -169,6 +169,7 @@ import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -1057,6 +1058,13 @@ internal fun RcComposePlayerResolved(
     }
   DisposableEffect(extensionSessions) { onDispose { extensionSessions?.dispose() } }
   val fonts = prepared.fonts
+  val fontFamilyResolver = LocalFontFamilyResolver.current
+  LaunchedEffect(fontFamilyResolver, typefaces) {
+    for (fallback in typefaces.fallbackFamilies) {
+      runCatching { fontFamilyResolver.preload(fallback) }
+        .onFailure { if (it is CancellationException) throw it }
+    }
+  }
   val textMeasurer = rememberTextMeasurer()
   val drawObserver = LocalRcDrawObserver.current
   // Subscribe *composition* to invalidations, not just the draw layer below.

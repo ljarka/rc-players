@@ -49,6 +49,14 @@ public interface RcTypefaceLoader {
    */
   public fun typeface(family: String, variations: RcFontVariations? = null): FontFamily?
 
+  /**
+   * Additional fallback font families (for example, an emoji or symbol font on hosts without
+   * system-font access such as Wasm) to preload into Compose's [FontFamily.Resolver] so missing
+   * glyphs fall back to them instead of rendering as tofu boxes.
+   */
+  public val fallbackFamilies: List<FontFamily>
+    get() = emptyList()
+
   public companion object {
     /** Resolves nothing; documents render in Compose's built-in faces. */
     public val Empty: RcTypefaceLoader = RcBundledTypefaceLoader(emptyMap())
@@ -73,10 +81,17 @@ public interface RcTypefaceLoader {
  * the result over. Keys are lowercased on construction so a host that reads a manifest verbatim
  * cannot miss a family by case alone.
  */
-public class RcBundledTypefaceLoader(faces: Map<String, RcFontFaces>) : RcTypefaceLoader {
+public class RcBundledTypefaceLoader(
+  faces: Map<String, RcFontFaces>,
+  private val fallbackFaces: List<RcFontFaces> = emptyList(),
+) : RcTypefaceLoader {
   private val faces: Map<String, RcFontFaces> = faces.mapKeys { (name, _) -> name.lowercase() }
 
   override val families: Set<String> = this.faces.keys
+
+  override val fallbackFamilies: List<FontFamily> by lazy {
+    fallbackFaces.mapNotNull { it.family() }
+  }
 
   override fun typeface(family: String, variations: RcFontVariations?): FontFamily? =
     faces[family]?.family(variations)
