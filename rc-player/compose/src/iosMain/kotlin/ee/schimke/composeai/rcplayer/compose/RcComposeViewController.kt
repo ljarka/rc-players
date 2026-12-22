@@ -31,6 +31,18 @@ public class RcComposePlayerController {
     inputComponents = rcInputComponents(inputDrafts, editable, onChange, onSubmit)
   }
 
+  internal var textInputHost: RcTextInputHost? = null
+    private set
+
+  /**
+   * Makes the document's text inputs editable and reports their text: [onChange] gets the name of
+   * the string an input binds and its value, once when the field appears and on every change.
+   * Configure before attaching a controller; without it inputs are drawn read-only.
+   */
+  public fun configureTextInput(onChange: (String, String) -> Unit) {
+    textInputHost = RcTextInputHost(onChange)
+  }
+
   internal val values = mutableStateMapOf<String, RcNamedValue>()
   private val store = RcHostValueStore(values)
 
@@ -326,16 +338,21 @@ private fun createRcComposeViewController(
     controller?.inputComponents
       ?: rcInputComponents(ee.schimke.composeai.rcplayer.runtime.RcInputDrafts())
   warnIfHighRefreshRatePlistEntryIsMissing()
+  val textInputHost = controller?.textInputHost
   val document = runCatching {
     decodeCmpDocument(bytes).also {
-      it
-        .composeSupportReport(
+      val report =
+        it.composeSupportReport(
           RcOperationProfiles.CMP_IOS_ALPHA18,
           availableFontFamilies = typefaces.families,
           availableCustomComponents = inputs.names,
           allowExternalImagePlaceholders = imageLoader !== RcImageLoader.Empty,
         )
-        .requireRenderable(lenient)
+      // What the report says about text inputs is what a player without an editor cannot draw.
+      val issues =
+        if (textInputHost == null) report.issues
+        else report.issues.filterNot { issue -> issue.operation == "TextInputLayout" }
+      report.copy(issues = issues).requireRenderable(lenient)
     }
   }
     .getOrElse {
@@ -358,6 +375,7 @@ private fun createRcComposeViewController(
     CompositionLocalProvider(
       LocalRcSoundHost provides soundHost,
       LocalRcImageLoader provides imageLoader,
+      LocalRcTextInputHost provides textInputHost,
     ) {
       RcComposePlayer(
         document,
