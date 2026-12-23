@@ -1,7 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -10,7 +14,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
@@ -56,6 +64,7 @@ internal fun RcIosTextInputs(host: RcTextInputHost, content: @Composable () -> U
   CompositionLocalProvider(
     LocalRcTextInputHost provides host,
     LocalRcAutofillImeOptions provides ::autofillImeOptions,
+    LocalRcTextInputTouch provides ::rcTextInputStart,
     LocalTextToolbar provides remember(menu) { RcTextInputMenu(menu) },
   ) {
     RcKeyboardViewport(keyboard, content)
@@ -125,9 +134,9 @@ internal class RcKeyboardOverlap(
  * The [menu] iOS shows for a field ("Paste", "Select All"), which counts as shown from when it is
  * asked for.
  *
- * Compose (1.12.2) asks for one as an empty field is tapped, and takes that back when the user
- * types, but only from a menu that is on the screen. One without any items never is: it was still
- * asked for, and came up over the text when the field moved, or grew by a line.
+ * Compose (1.12.2) asks for one as an empty field is tapped again, and takes that back when the
+ * user types, but only from a menu that is on the screen. One without any items never is: it was
+ * still asked for, and came up over the text when the field moved, or grew by a line.
  */
 internal class RcTextInputMenu(private val menu: TextToolbar) : TextToolbar {
   override var status = TextToolbarStatus.Hidden
@@ -149,6 +158,37 @@ internal class RcTextInputMenu(private val menu: TextToolbar) : TextToolbar {
     menu.hide()
   }
 }
+
+/**
+ * Makes the touch that starts the editing of [field] do what it does to the system's fields.
+ *
+ * A tap only starts it. Compose (1.12.2) asks for the menu after every tap that leaves the cursor
+ * where it was, this one included; from 1.13.0 only when the field was being edited already. A
+ * finger held on the field starts it too, which Compose leaves out.
+ */
+internal fun rcTextInputStart(field: RcTextInputField, focus: RcTextInputFocus): Modifier =
+  Modifier.pointerInput(field, focus) {
+    awaitEachGesture {
+      // The initial pass, before Compose. A touch that stops a scroll is consumed by then.
+      awaitFirstDown(pass = PointerEventPass.Initial)
+      if (focus.field === field) return@awaitEachGesture
+      try {
+        val tap =
+          withTimeout(viewConfiguration.longPressTimeoutMillis) {
+            waitForUpOrCancellation(PointerEventPass.Initial)
+          } ?: return@awaitEachGesture
+        if (field.state.text.isEmpty()) {
+          tap.consume()
+          field.focusRequester.requestFocus()
+        } else {
+          // Compose places the cursor next. With all selected, that is never where it was.
+          field.state.edit { selectAll() }
+        }
+      } catch (_: PointerEventTimeoutCancellationException) {
+        field.focusRequester.requestFocus()
+      }
+    }
+  }
 
 /** Lets iOS offer what it knows for a field: a contact's data, a password, the code of an SMS. */
 @OptIn(ExperimentalComposeUiApi::class)

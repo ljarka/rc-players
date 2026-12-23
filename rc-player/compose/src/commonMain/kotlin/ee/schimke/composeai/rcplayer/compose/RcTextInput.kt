@@ -427,6 +427,7 @@ internal fun RcTextInput(
       .focusRequester(field.focusRequester)
       .onFocusChanged { if (it.isFocused) focus.gained(field) else focus.lost(field) }
       .atFinalSize()
+      .then(LocalRcTextInputTouch.current(field, focus))
   val keyboardOptions =
     layout.keyboardOptions(LocalRcAutofillImeOptions.current(layout.contentType))
   val onKeyboardAction = KeyboardActionHandler { performDefault ->
@@ -601,6 +602,15 @@ private fun RcTextInputLayout.keyboardOptions(platform: PlatformImeOptions?): Ke
  */
 internal val LocalRcAutofillImeOptions =
   staticCompositionLocalOf<(contentType: Int) -> PlatformImeOptions?> { { null } }
+
+/**
+ * What a touch does to a field before Compose gets it, provided by the iOS host: Compose differs
+ * from the system's fields there.
+ */
+internal val LocalRcTextInputTouch =
+  staticCompositionLocalOf<(RcTextInputField, RcTextInputFocus) -> Modifier> {
+    { _, _ -> Modifier }
+  }
 
 private fun RcTextInputLayout.autofillType(): ContentType? =
   when (contentType) {
