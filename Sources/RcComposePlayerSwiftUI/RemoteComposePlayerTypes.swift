@@ -100,10 +100,13 @@ public final class RemoteComposePlayerController {
   }
 
   /// Makes the document's text inputs editable and reports their text: `onChange` gets the name of
-  /// the string an input binds and its value, once when the field appears and on every change.
-  /// Call before the player shows the document; without it inputs are drawn read-only. The player
-  /// keeps a focused field above the keyboard itself: add `.ignoresSafeArea(.keyboard)` to the
-  /// player view, or the keyboard is avoided twice.
+  /// the string an input binds, as in `names`, and its value, once when the document is first shown
+  /// and then on every change. Call before the player shows the document; without it inputs are
+  /// drawn read-only.
+  ///
+  /// The player keeps the input being edited above the keyboard. Add `.ignoresSafeArea(.keyboard)`
+  /// to the player view for the document to keep its size meanwhile: SwiftUI otherwise makes the
+  /// view smaller, and the document is laid out again.
   public func configureTextInput(onChange: @escaping (String, String) -> Void) {
     backend.kotlinController.configureTextInput(onChange: onChange)
   }

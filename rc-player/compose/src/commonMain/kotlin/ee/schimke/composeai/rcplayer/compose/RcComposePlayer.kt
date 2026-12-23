@@ -48,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
@@ -180,12 +179,15 @@ import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -228,6 +230,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
@@ -1304,17 +1307,15 @@ internal fun RcComposePlayerResolved(
     state.rootContentDescription?.let { description ->
       modifier.semantics { contentDescription = description }
     } ?: modifier
-  val textInputHost = LocalRcTextInputHost.current
-  val latestTextInputHost by rememberUpdatedState(textInputHost)
-  val textInput =
-    if (textInputHost == null) null
-    else remember(document) { RcTextInputSession(document) { latestTextInputHost!! } }
-  val focusManager = LocalFocusManager.current
+  val textInputSession = rcTextInputSession(prepared, state) { invalidationVersion += 1 }
+  val textInputModifier =
+    // An embedded document's inputs share the focus of the player they are in, whose touches end
+    // their editing too.
+    if (textInputSession == null || LocalRcEmbeddedDepth.current > 0) Modifier
+    else Modifier.rcTextInputDismiss(textInputSession.focus, LocalFocusManager.current)
   val interactiveModifier =
     semanticsModifier
-      .then(
-        if (textInput == null) Modifier else Modifier.rcTextInputDismiss(textInput, focusManager),
-      )
+      .then(textInputModifier)
       .then(
         RcTouchPositionElement(
           state = state,
@@ -1436,20 +1437,11 @@ internal fun RcComposePlayerResolved(
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
     val hostMinimum = remember { RcHostMinimum() }
-    val plainComponents =
-      if (textInput == null) versionView.plainComponents
-      else
-        remember(prepared, textInput) {
-          prepared.plainComponents - textInput.composedComponents(prepared.layout)
-        }
     val content: @Composable (scope: LookaheadScope?, probe: RcGeometryProbe?) -> Unit =
       { scope, probe ->
         CompositionLocalProvider(
           LocalRcLookaheadScope provides scope,
-          LocalRcPlainComponents provides plainComponents,
-          LocalRcTextInputSession provides textInput,
-          // A document embedded in an input is not part of it.
-          LocalRcTextInputScope provides null,
+          LocalRcPlainComponents provides versionView.plainComponents,
           LocalRcLayoutVersion provides version,
           LocalRcFrameTime provides frameTime,
           LocalRcLayoutAnimationActivity provides layoutAnimationActivity,
@@ -1471,6 +1463,10 @@ internal fun RcComposePlayerResolved(
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
           LocalRcHostMinimum provides hostMinimum,
+          LocalRcTextInputSession provides textInputSession,
+          LocalRcTextInputFocus provides textInputSession?.focus,
+          // A document embedded in an input is not part of it.
+          LocalRcTextInputScope provides null,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
@@ -1643,40 +1639,6 @@ private fun RenderLayoutNode(
   // groups, so a document swap that changes this node's layer strategy, clip or capture, or gives
   // it an enclosing ModulateAlpha layer, would dispose the subtree and drop its remembered state.
   CompositionLocalProvider(LocalRcModulateAlphaLayer provides childDrawnInto, content)
-}
-
-private fun RcTextInputScope.hint(state: RcPlayerState): String? =
-  layout.hintId.takeIf { it != 0 }?.let { state.text(it) }
-
-/**
- * The field of [scope], writing its string in the player's [state]. The caller reads [text] and
- * [hint]: the state is not snapshot state, so a field that read them itself would be skipped when
- * they change.
- */
-@Composable
-private fun RcEditableTextComponent(
-  scope: RcTextInputScope,
-  state: RcPlayerState,
-  text: String,
-  hint: String?,
-  style: TextStyle,
-  modifier: Modifier,
-) {
-  val textId = scope.layout.textId
-  val invalidate = LocalRcInvalidate.current
-  RcEditableText(
-    scope = scope,
-    text = text,
-    hint = hint,
-    style = style,
-    modifier = modifier,
-    onValueChange = { value ->
-      state.setText(textId, value)
-      // What the document derives from the string, and the host, see it before any later click.
-      scope.session.report(textId, value)
-      invalidate()
-    },
-  )
 }
 
 /**
@@ -2232,14 +2194,15 @@ private fun RenderLayoutNodeContent(
           }
         }
         is RcLayoutNode.Box -> {
-          val textInput = LocalRcTextInputSession.current
-          val inputLayout = textInput?.layout(node.componentId)
-          val inputScope =
-            if (inputLayout == null) null
-            else remember(inputLayout) { RcTextInputScope(inputLayout, textInput) }
+          val textInput =
+            rcTextInputScope(
+              node.componentId,
+              node.modifiers.accessibility,
+              declined = LocalRcClicksDeclined.current,
+            )
           val boxModifier =
-            if (inputScope == null) effectiveModifier
-            else effectiveModifier.rcTextInputTarget(inputScope)
+            if (textInput == null) effectiveModifier
+            else effectiveModifier.rcTextInputTarget(textInput)
           Box(
             boxModifier.applyComponentModifiers(
               node.modifiers,
@@ -2251,6 +2214,7 @@ private fun RenderLayoutNodeContent(
               images,
               theme,
               nodeModulateAlphaLayer,
+              appliesSemantics = textInput == null,
             ),
             contentAlignment =
               boxAlignment(
@@ -2258,8 +2222,9 @@ private fun RenderLayoutNodeContent(
                 node.operation.verticalPositioning,
               ),
           ) {
-            node.content?.let { content ->
-              val child: @Composable () -> Unit = {
+            @Composable
+            fun BoxContent() {
+              node.content?.let { content ->
                 RenderLayoutNode(
                   content,
                   state = state,
@@ -2268,9 +2233,9 @@ private fun RenderLayoutNodeContent(
                   theme = theme,
                 )
               }
-              if (inputScope == null) child()
-              else CompositionLocalProvider(LocalRcTextInputScope provides inputScope, child)
             }
+            if (textInput == null) BoxContent()
+            else CompositionLocalProvider(LocalRcTextInputScope provides textInput) { BoxContent() }
           }
         }
         is RcLayoutNode.Row ->
@@ -2761,71 +2726,61 @@ private fun RenderLayoutNodeContent(
           val operation = node.operation
           val fontWeight = rcFontWeight(state.resolve(operation.fontWeight))
           val italic = isWireItalic(operation.fontStyle)
-          val lines = remember { RcTextLines() }
-          val componentModifier =
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              canvasOperations = null,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            )
-          val style =
-            TextStyle(
-              color =
-                Color(
-                  if (operation.flags and RcTextLayout.FLAG_DYNAMIC_COLOR != 0)
-                    state.color(operation.color)
-                  else operation.color,
-                ),
-              // `toSp()`, not `/ density.density`: Compose rasterizes `x.sp` at
-              // `x * density * fontScale`, so returning the wire's pixels needs BOTH divided out.
-              // Dividing by density alone left the host's font scale applied a second time, which
-              // was
-              // invisible at `fontScale = 1` and doubled this operation's text at 2.0 while
-              // `CoreText` below held still. Worse than a doubling on a `RemoteDensity.Host`
-              // document, whose sizes already carry Android's damped sp curve: a 44sp headline is
-              // 50.4px at fontScale 2.0, and scaling that again gives 100.8.
-              fontSize =
-                with(density) { state.textFontSizePixels(operation.fontSize, density).toSp() },
-              fontWeight = FontWeight(fontWeight),
-              fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-              fontFamily =
-                resolveFontFamily(
-                  operation.fontFamilyId,
+          val textInput = rcTextInputOf(operation.textId)
+          // A field lays its text out by itself: the lines of the text it took over from are over.
+          val lines = remember(textInput == null) { RcTextLines() }
+          RcTextOrInput(
+            textInput,
+            text = state.text(operation.textId).orEmpty(),
+            modifier =
+              effectiveModifier
+                .applyComponentModifiers(
+                  node.modifiers,
                   state,
-                  fontFamilies,
-                  typefaces,
-                  weight = fontWeight,
-                  italic = italic,
-                ),
-              textAlign = operation.composeTextAlign(),
-            )
-          val inputScope = LocalRcTextInputScope.current
-          if (inputScope != null && inputScope.layout.textId == operation.textId) {
-            RcEditableTextComponent(
-              inputScope,
-              state,
-              state.text(operation.textId).orEmpty(),
-              inputScope.hint(state),
-              style,
-              componentModifier,
-            )
-          } else {
-            BasicText(
-              text = state.text(operation.textId).orEmpty(),
-              modifier =
-                componentModifier.reportTextLayout(node.componentId, componentCoordinates, lines),
-              onTextLayout = { lines.result = it },
-              style = style,
-              overflow = operation.composeTextOverflow(),
-              maxLines = androidXMaxLines(operation.overflow, operation.maxLines),
-            )
-          }
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  canvasOperations = null,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                )
+                .reportTextLayout(node.componentId, componentCoordinates, lines),
+            onTextLayout = { lines.result = it },
+            style =
+              TextStyle(
+                color =
+                  Color(
+                    if (operation.flags and RcTextLayout.FLAG_DYNAMIC_COLOR != 0)
+                      state.color(operation.color)
+                    else operation.color,
+                  ),
+                // `toSp()`, not `/ density.density`: Compose rasterizes `x.sp` at
+                // `x * density * fontScale`, so returning the wire's pixels needs BOTH divided out.
+                // Dividing by density alone left the host's font scale applied a second time, which
+                // was
+                // invisible at `fontScale = 1` and doubled this operation's text at 2.0 while
+                // `CoreText` below held still. Worse than a doubling on a `RemoteDensity.Host`
+                // document, whose sizes already carry Android's damped sp curve: a 44sp headline is
+                // 50.4px at fontScale 2.0, and scaling that again gives 100.8.
+                fontSize =
+                  with(density) { state.textFontSizePixels(operation.fontSize, density).toSp() },
+                fontWeight = FontWeight(fontWeight),
+                fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+                fontFamily =
+                  resolveFontFamily(
+                    operation.fontFamilyId,
+                    state,
+                    fontFamilies,
+                    typefaces,
+                    weight = fontWeight,
+                    italic = italic,
+                  ),
+                textAlign = operation.composeTextAlign(),
+              ),
+            overflow = operation.composeTextOverflow(),
+            maxLines = androidXMaxLines(operation.overflow, operation.maxLines),
+          )
         }
         is RcLayoutNode.CoreText -> {
           val density = androidx.compose.ui.platform.LocalDensity.current
@@ -2872,7 +2827,8 @@ private fun RenderLayoutNodeContent(
             )
           val variations = fontSettings.withoutFeatures()
           val fontFeatures = fontFeatureSettings(fontSettings)
-          val lines = remember { RcTextLines() }
+          val textInput = rcTextInputOf(node.operation.textId)
+          val lines = remember(textInput == null) { RcTextLines() }
           val text = state.text(node.operation.textId).orEmpty()
           val overflow = properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)
           val maxLines = androidXMaxLines(overflow, properties.intProperty(11, Int.MAX_VALUE))
@@ -2893,126 +2849,113 @@ private fun RenderLayoutNodeContent(
                 )
               }
             } else null
-          val componentModifier =
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              canvasOperations = null,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            )
-          val style =
-            TextStyle(
-              color =
-                Color(
-                  if (colorId == -1) properties.intProperty(3, 0xff000000.toInt())
-                  else state.color(colorId),
-                ),
-              fontSize = with(density) { fontSize.toSp() },
-              // **Ems, not pixels.** Property 12 carries what
-              // `android.graphics.Paint.setLetterSpacing`
-              // takes, which is a multiple of the font size — the vendored AndroidX player spells
-              // the
-              // same value `data.letterSpacing.em`. Converting it as a pixel length made every
-              // document's spacing effectively zero: the `remote-m3` body style asks for 0.02857
-              // em,
-              // and `0.02857.toSp()` at density 2 is 0.014 sp. Text then measured about 5%
-              // narrow,
-              // which is invisible on one line and re-breaks every paragraph that wraps.
-              letterSpacing = letterSpacing.em,
-              lineHeight =
-                if (lineHeightAdd == 0f && lineHeightMultiplier == 1f) TextUnit.Unspecified
-                else if (autosize)
-                  (lineHeightMultiplier + lineHeightAdd / fontSize.coerceAtLeast(0.0001f)).em
-                else with(density) { (fontSize * lineHeightMultiplier + lineHeightAdd).toSp() },
-              // Half-leading above and below each line, trimmed at the paragraph's first and last
-              // line. The default style left the first baseline about 2px lower than the AndroidX
-              // frames for a 1.125 multiplier at 32px, in every remote-m3 card. Measured over the
-              // 703-document catalog against the baked frames: card 2.47% -> 1.72% mismatch,
-              // appcard 2.33% -> 1.76%, titlecard 2.45% -> 2.10%, with nothing else moving.
-              lineHeightStyle =
-                LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-              fontWeight = FontWeight(fontWeight),
-              fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-              fontFeatureSettings = fontFeatures,
-              fontFamily =
-                resolveFontFamily(
-                  properties.intProperty(8, -1),
+          RcTextOrInput(
+            textInput,
+            text = text,
+            modifier =
+              effectiveModifier
+                .applyComponentModifiers(
+                  node.modifiers,
                   state,
-                  fontFamilies,
-                  typefaces,
-                  withWeightAxis(withItalicAxis(variations, italic), fontWeight),
-                  fontWeight,
-                  italic,
-                ),
-              textAlign =
-                if (properties.intProperty(17, 0) == 1) TextAlign.Justify
-                else androidXTextAlign(properties.intProperty(9, RcTextLayout.ALIGN_LEFT)),
-              lineBreak =
-                when (properties.intProperty(15, 0)) {
-                  1 -> LineBreak.Paragraph
-                  2 -> LineBreak.Heading
-                  else -> LineBreak.Simple
-                },
-              hyphens = if (properties.intProperty(16, 0) > 0) Hyphens.Auto else Hyphens.None,
-              textDecoration =
-                when {
-                  properties.booleanProperty(18, false) && properties.booleanProperty(19, false) ->
-                    TextDecoration.combine(
-                      listOf(TextDecoration.Underline, TextDecoration.LineThrough),
-                    )
-                  properties.booleanProperty(18, false) -> TextDecoration.Underline
-                  properties.booleanProperty(19, false) -> TextDecoration.LineThrough
-                  else -> TextDecoration.None
-                },
-            )
-          val inputScope = LocalRcTextInputScope.current
-          if (inputScope != null && inputScope.layout.textId == node.operation.textId) {
-            RcEditableTextComponent(
-              inputScope,
-              state,
-              text,
-              inputScope.hint(state),
-              style,
-              componentModifier,
-            )
-          } else {
-            BasicText(
-              text = text,
-              modifier =
-                componentModifier
-                  .fitToLines(lines, truncatedBlock)
-                  .reportTextLayout(node.componentId, componentCoordinates, lines),
-              onTextLayout = { lines.result = it },
-              style = style,
-              overflow =
-                androidXTextOverflow(properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)),
-              maxLines =
-                androidXMaxLines(
-                  properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP),
-                  properties.intProperty(11, Int.MAX_VALUE),
-                ),
-              autoSize =
-                if (autosize && LocalRcAhemTextMetrics.current)
-                  RcAhemAutoSize(
-                    minPx = resolvedMinFontSize,
-                    maxPx = resolvedMaxFontSize,
-                    // The declared cap, whatever the overflow: the model keeps `maxLines` lines.
-                    maxLines = properties.intProperty(11, Int.MAX_VALUE),
-                  )
-                else if (autosize)
-                  TextAutoSize.StepBased(
-                    minFontSize = with(density) { resolvedMinFontSize.toSp() },
-                    maxFontSize = with(density) { resolvedMaxFontSize.toSp() },
-                    stepSize = with(density) { 0.5f.toSp() },
-                  )
-                else null,
-            )
-          }
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  canvasOperations = null,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                )
+                .fitToLines(lines, truncatedBlock)
+                .reportTextLayout(node.componentId, componentCoordinates, lines),
+            onTextLayout = { lines.result = it },
+            style =
+              TextStyle(
+                color =
+                  Color(
+                    if (colorId == -1) properties.intProperty(3, 0xff000000.toInt())
+                    else state.color(colorId),
+                  ),
+                fontSize = with(density) { fontSize.toSp() },
+                // **Ems, not pixels.** Property 12 carries what
+                // `android.graphics.Paint.setLetterSpacing`
+                // takes, which is a multiple of the font size — the vendored AndroidX player spells
+                // the
+                // same value `data.letterSpacing.em`. Converting it as a pixel length made every
+                // document's spacing effectively zero: the `remote-m3` body style asks for 0.02857
+                // em,
+                // and `0.02857.toSp()` at density 2 is 0.014 sp. Text then measured about 5%
+                // narrow,
+                // which is invisible on one line and re-breaks every paragraph that wraps.
+                letterSpacing = letterSpacing.em,
+                lineHeight =
+                  if (lineHeightAdd == 0f && lineHeightMultiplier == 1f) TextUnit.Unspecified
+                  else if (autosize)
+                    (lineHeightMultiplier + lineHeightAdd / fontSize.coerceAtLeast(0.0001f)).em
+                  else with(density) { (fontSize * lineHeightMultiplier + lineHeightAdd).toSp() },
+                // Half-leading above and below each line, trimmed at the paragraph's first and last
+                // line. The default style left the first baseline about 2px lower than the AndroidX
+                // frames for a 1.125 multiplier at 32px, in every remote-m3 card. Measured over the
+                // 703-document catalog against the baked frames: card 2.47% -> 1.72% mismatch,
+                // appcard 2.33% -> 1.76%, titlecard 2.45% -> 2.10%, with nothing else moving.
+                lineHeightStyle =
+                  LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                fontWeight = FontWeight(fontWeight),
+                fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+                fontFeatureSettings = fontFeatures,
+                fontFamily =
+                  resolveFontFamily(
+                    properties.intProperty(8, -1),
+                    state,
+                    fontFamilies,
+                    typefaces,
+                    withWeightAxis(withItalicAxis(variations, italic), fontWeight),
+                    fontWeight,
+                    italic,
+                  ),
+                textAlign =
+                  if (properties.intProperty(17, 0) == 1) TextAlign.Justify
+                  else androidXTextAlign(properties.intProperty(9, RcTextLayout.ALIGN_LEFT)),
+                lineBreak =
+                  when (properties.intProperty(15, 0)) {
+                    1 -> LineBreak.Paragraph
+                    2 -> LineBreak.Heading
+                    else -> LineBreak.Simple
+                  },
+                hyphens = if (properties.intProperty(16, 0) > 0) Hyphens.Auto else Hyphens.None,
+                textDecoration =
+                  when {
+                    properties.booleanProperty(18, false) &&
+                      properties.booleanProperty(19, false) ->
+                      TextDecoration.combine(
+                        listOf(TextDecoration.Underline, TextDecoration.LineThrough),
+                      )
+                    properties.booleanProperty(18, false) -> TextDecoration.Underline
+                    properties.booleanProperty(19, false) -> TextDecoration.LineThrough
+                    else -> TextDecoration.None
+                  },
+              ),
+            overflow = androidXTextOverflow(properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)),
+            maxLines =
+              androidXMaxLines(
+                properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP),
+                properties.intProperty(11, Int.MAX_VALUE),
+              ),
+            autoSize =
+              if (autosize && LocalRcAhemTextMetrics.current)
+                RcAhemAutoSize(
+                  minPx = resolvedMinFontSize,
+                  maxPx = resolvedMaxFontSize,
+                  // The declared cap, whatever the overflow: the model keeps `maxLines` lines.
+                  maxLines = properties.intProperty(11, Int.MAX_VALUE),
+                )
+              else if (autosize)
+                TextAutoSize.StepBased(
+                  minFontSize = with(density) { resolvedMinFontSize.toSp() },
+                  maxFontSize = with(density) { resolvedMaxFontSize.toSp() },
+                  stepSize = with(density) { 0.5f.toSp() },
+                )
+              else null,
+          )
         }
         is RcLayoutNode.FitBox -> {
           // Two phases, ported from AndroidX's embedded player ("Add FitBox shared element
@@ -4369,6 +4312,7 @@ private fun Modifier.applyComponentModifiers(
   images: MutableMap<Int, ImageBitmap>,
   theme: Int,
   modulateAlphaLayer: RcModulateAlphaLayer?,
+  appliesSemantics: Boolean = true,
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val offscreenTargets = LocalRcOffscreenTargets.current
@@ -4776,14 +4720,15 @@ private fun Modifier.applyComponentModifiers(
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
-  modifiers.accessibility.forEach { semantics ->
-    result =
-      result.applyAccessibilitySemantics(
-        semantics,
-        state,
-        hasClickAction = modifiers.clicks.isNotEmpty(),
-      )
-  }
+  if (appliesSemantics)
+    modifiers.accessibility.forEach { semantics ->
+      result =
+        result.applyAccessibilitySemantics(
+          semantics,
+          state,
+          hasClickAction = modifiers.clicks.isNotEmpty(),
+        )
+    }
   return result
 }
 
@@ -5720,19 +5665,19 @@ private fun Modifier.applyAndroidXScroll(
       ScrollableDefaults.flingBehavior()
     }
 
+  val canScroll = remember(scrollState) { { scrollState.maxValue in 1 until Int.MAX_VALUE } }
   val connection =
-    remember(scrollState, operation.direction) {
-      RcScrollBoundaryConnection(operation.direction) {
-        scrollState.maxValue in 1 until Int.MAX_VALUE
-      }
+    remember(canScroll, operation.direction) {
+      RcScrollBoundaryConnection(operation.direction, canScroll)
     }
   val isVertical = operation.direction == RcScrollModifier.VERTICAL
   val boundary = nestedScroll(connection).boundInfiniteScrollAxis(isVertical)
+  val content = RcScrollContentElement(canScroll)
   val scrolled =
     if (isVertical) {
-      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     } else {
-      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     }
   if (scrollOffsets == null) return scrolled
   // The offset the children are drawn under, published so the tree reader can take it back out of
@@ -5787,6 +5732,48 @@ internal class RcScrollBoundaryConnection(
     if (!canScroll()) Velocity.Zero
     else if (direction == RcScrollModifier.VERTICAL) Velocity(0f, available.y)
     else Velocity(available.x, 0f)
+}
+
+/**
+ * On the content of a scrollable container that [canScroll]: what is asked to be brought into view,
+ * such as an input being edited, ends where the content does.
+ *
+ * Compose scrolls towards a place past the end until it is told that a scroll got no further, which
+ * it never is by a [RcScrollBoundaryConnection]: it would go on for ever, on every frame.
+ */
+internal data class RcScrollContentElement(private val canScroll: () -> Boolean) :
+  ModifierNodeElement<RcScrollContentNode>() {
+  override fun create() = RcScrollContentNode(canScroll)
+
+  override fun update(node: RcScrollContentNode) {
+    node.canScroll = canScroll
+  }
+}
+
+internal class RcScrollContentNode(var canScroll: () -> Boolean) :
+  Modifier.Node(), BringIntoViewModifierNode {
+  override suspend fun bringIntoView(
+    childCoordinates: LayoutCoordinates,
+    boundsProvider: () -> Rect?,
+  ) {
+    bringIntoView {
+      if (!isAttached || !childCoordinates.isAttached) null
+      else boundsProvider()?.let { inContent(it, childCoordinates) }
+    }
+  }
+
+  private fun inContent(bounds: Rect, child: LayoutCoordinates): Rect {
+    val content = requireLayoutCoordinates()
+    val wanted = bounds.translate(content.localBoundingBoxOf(child, clipBounds = false).topLeft)
+    if (!canScroll()) return wanted
+    val (width, height) = content.size.toSize()
+    return Rect(
+      left = wanted.left.coerceIn(0f, width),
+      top = wanted.top.coerceIn(0f, height),
+      right = wanted.right.coerceIn(0f, width),
+      bottom = wanted.bottom.coerceIn(0f, height),
+    )
+  }
 }
 
 /** Stop modes whose release settles on a stop other than where the fling leaves the value. */
