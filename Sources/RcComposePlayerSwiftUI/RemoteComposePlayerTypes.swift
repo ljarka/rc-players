@@ -107,7 +107,9 @@ public final class RemoteComposePlayerController {
   /// The player keeps the input being edited above the keyboard. Add `.ignoresSafeArea(.keyboard)`
   /// to the player view for the document to keep its size meanwhile: SwiftUI otherwise makes the
   /// view smaller, and the document is laid out again.
-  public func configureTextInput(onChange: @escaping (String, String) -> Void) {
+  public func configureTextInput(
+    onChange: @escaping (String, String) -> Void = { _, _ in }
+  ) {
     backend.kotlinController.configureTextInput(onChange: onChange)
   }
   #endif

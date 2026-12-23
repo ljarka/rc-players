@@ -75,6 +75,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Every input is 48 px high, and its text 20 px or so: the rest of its box is padding. */
 @OptIn(ExperimentalTestApi::class)
@@ -214,6 +215,32 @@ class RcTextInputEditingTest {
     // What was there stays, and the cursor is after what was let in.
     field().assertTextEquals("123095")
     assertEquals(TextRange(3), field().selection())
+  }
+
+  @Test
+  fun eachCharacterFilterKeepsOnlyTheCharactersItAllows() = test {
+    play(
+      document(
+        input(10, NAME, filter = FILTER_DECIMAL),
+        input(12, CITY, filter = FILTER_ALPHANUMERIC),
+        input(14, EXTRA, filter = FILTER_HEXADECIMAL),
+      ),
+    )
+    field(0).performTextReplacement("-12.3,a4+")
+    field(0).assertTextEquals("-12.3,4")
+    field(1).performTextReplacement("a1-b_2!")
+    field(1).assertTextEquals("a1b2")
+    field(2).performTextReplacement("0x1aF9gZ")
+    field(2).assertTextEquals("01aF9")
+  }
+
+  @Test
+  fun aPasswordInputIsASecureSingleLineField() = test {
+    play(document(input(keyboardType = KEYBOARD_PASSWORD, flags = 0)))
+    assertTrue(SemanticsProperties.Password in field().fetchSemanticsNode().config)
+    field().performClick()
+    field().performTextInput("sec\nret")
+    runOnIdle { assertEquals(Report("USER:input:name", "secret", edited = true), reports.last()) }
   }
 
   @Test
@@ -423,6 +450,7 @@ class RcTextInputEditingTest {
       listOf(
         RcTextData(NAME, ""),
         RcTextData(CITY, ""),
+        RcTextData(EXTRA, ""),
         RcTextData(HINT, "hint"),
         RcTextData(EMPTY, ""),
         RcTextData(SEND, "send"),
@@ -452,6 +480,7 @@ class RcTextInputEditingTest {
     componentId: Int = 10,
     textId: Int = NAME,
     imeAction: Int = 0,
+    keyboardType: Int = 0,
     flags: Int = SINGLE_LINE,
     filter: Int = 0,
     maxLength: Int = 0,
@@ -464,6 +493,7 @@ class RcTextInputEditingTest {
         componentId,
         -1,
         textId,
+        keyboardType = keyboardType,
         inputFlags = flags,
         imeAction = imeAction,
         filter = filter,
@@ -517,12 +547,17 @@ class RcTextInputEditingTest {
     const val SEND = 62
     const val LABEL = 63
     const val INVISIBLE = 64
+    const val EXTRA = 65
 
     /** The click's action: sends the text typed. */
     val SEND_NAME = RcHostNamedAction(SEND, RcHostNamedActionValue.TextValue(NAME))
     const val SINGLE_LINE = 1
     const val COMMIT_ON_DONE = 2
     const val FILTER_DIGITS = 1
+    const val FILTER_DECIMAL = 2
+    const val FILTER_ALPHANUMERIC = 3
+    const val FILTER_HEXADECIMAL = 4
+    const val KEYBOARD_PASSWORD = 7
     const val SEARCH = 3
     const val NEXT = 6
     const val CONTENT_TYPE_ONE_TIME_CODE = 9
