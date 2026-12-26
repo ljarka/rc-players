@@ -2,7 +2,7 @@
 
 Published by the scheduled `Conformance` workflow. This branch carries **only** reports — no source, no corpus — so a score can be linked to and compared over time without the run artifacts, which expire.
 
-**Latest run: [`2026-12-25`](runs/2026-12-25/README.md)**
+**Latest run: [`2026-12-26`](runs/2026-12-26/README.md)**
 
 |  | `cmp` |
 | --- | ---: |
@@ -16,6 +16,7 @@ Frames without a comparable verdict across the selected references: 0.
 
 | run | `androidx-jvm` golds | `cmp` golds | `native-appkit` golds | `typescript` golds | `gpui` golds | commit |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| [`2026-12-26`](runs/2026-12-26/README.md) | — | 314 / 353 | — | 352 / 353 | 328 / 353 | `a3aa89d` |
 | [`2026-12-25`](runs/2026-12-25/README.md) | — | 314 / 353 | — | 352 / 353 | 328 / 353 | `a3aa89d` |
 | [`2026-12-24`](runs/2026-12-24/README.md) | — | 314 / 353 | — | 352 / 353 | 328 / 353 | `a3aa89d` |
 | [`2026-12-23`](runs/2026-12-23/README.md) | — | 314 / 353 | — | 352 / 353 | 328 / 353 | `a3aa89d` |
@@ -45,7 +46,6 @@ Frames without a comparable verdict across the selected references: 0.
 | [`2026-11-13`](runs/2026-11-13/README.md) | — | 294 / 353 | 311 / 353 | 352 / 353 | — | `a06ea07` |
 | [`2026-11-12`](runs/2026-11-12/README.md) | — | 294 / 353 | 311 / 353 | 352 / 353 | — | `07a8a30` |
 | [`2026-11-11`](runs/2026-11-11/README.md) | — | 294 / 353 | 311 / 353 | 352 / 353 | — | `347993e` |
-| [`2026-11-10`](runs/2026-11-10/README.md) | — | 294 / 353 | 311 / 353 | 352 / 353 | — | `e4c360e` |
 
 `history.csv` holds every row, including runs older than the table above.
 
