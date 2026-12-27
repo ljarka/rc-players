@@ -1,10 +1,6 @@
-Lee/schimke/composeai/rcplayer/runtime/RcAnimationProgress;
-HSPLee/schimke/composeai/rcplayer/runtime/RcAnimationProgress;-><init>(FF)V
-HSPLee/schimke/composeai/rcplayer/runtime/RcAnimationProgress;->getMotion()F
 Lee/schimke/composeai/rcplayer/runtime/RcAnimationTimeline;
 HSPLee/schimke/composeai/rcplayer/runtime/RcAnimationTimeline;-><init>(Lee/schimke/composeai/rcplayer/protocol/RcAnimationSpec;)V
 HSPLee/schimke/composeai/rcplayer/runtime/RcAnimationTimeline;->animation(FI)Lee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;
-HSPLee/schimke/composeai/rcplayer/runtime/RcAnimationTimeline;->progress(F)Lee/schimke/composeai/rcplayer/runtime/RcAnimationProgress;
 Lee/schimke/composeai/rcplayer/runtime/RcClickActionBlock;
 HSPLee/schimke/composeai/rcplayer/runtime/RcClickActionBlock;-><init>(Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;)V
 HSPLee/schimke/composeai/rcplayer/runtime/RcClickActionBlock;->getType()Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;
@@ -63,17 +59,12 @@ HSPLee/schimke/composeai/rcplayer/runtime/RcExpressionMemo$Companion;->getNONE()
 Lee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;-><init>(Ljava/util/List;)V
-HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->cubic$lambda$0$coordinate(FFF)F
-HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->cubic$lambda$0(FFFFF)F
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->cubic(FFFF)Lkotlin/jvm/functions/Function1;
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->easing(ILjava/util/List;)Lkotlin/jvm/functions/Function1;
-HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->getLegDuration()F
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->setInitial(F)V
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->setTarget(F)V
-HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation;->value(F)F
 Lee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$$ExternalSyntheticLambda0;
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$$ExternalSyntheticLambda0;-><init>(FFFF)V
-HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$$ExternalSyntheticLambda0;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
 Lee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$Companion;
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$Companion;-><init>()V
 HSPLee/schimke/composeai/rcplayer/runtime/RcFloatAnimation$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -133,6 +124,7 @@ Lee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyn
 HSPLee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda10;-><init>()V
 HSPLee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda10;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 Lee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda11;
+HSPLee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda11;-><init>()V
 HSPLee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda11;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 Lee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda9;
 HSPLee/schimke/composeai/rcplayer/runtime/RcIntegerExpressionEvaluator$$ExternalSyntheticLambda9;-><init>()V
@@ -181,7 +173,7 @@ HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box;->getModifiers()Lee/s
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box;->getOperation()Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout;
 Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;-><init>(IILee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;)V
-PLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;->equals(Ljava/lang/Object;)Z
+HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;->equals(Ljava/lang/Object;)Z
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;->getAnimationId()Ljava/lang/Integer;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;->getCanvasOperations()Ljava/util/List;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas;->getComponentId()I
@@ -192,7 +184,7 @@ Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$CollapsibleColumn;
 Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$CollapsibleRow;
 Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;-><init>(Lee/schimke/composeai/rcplayer/protocol/RcColumnLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;)V
-PLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;->equals(Ljava/lang/Object;)Z
+HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;->equals(Ljava/lang/Object;)Z
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;->getAnimationId()Ljava/lang/Integer;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;->getCanvasOperations()Ljava/util/List;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Column;->getComponentId()I
@@ -221,7 +213,6 @@ Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$FitBox;
 Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Flow;
 Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;-><init>(Lee/schimke/composeai/rcplayer/protocol/RcImageLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Ljava/lang/Integer;)V
-PLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;->equals(Ljava/lang/Object;)Z
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;->getAnimationId()Ljava/lang/Integer;
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;->getComponentId()I
 HSPLee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Image;->getContentComponentId()Ljava/lang/Integer;
@@ -296,6 +287,7 @@ HSPLee/schimke/composeai/rcplayer/runtime/RcNamedValue$Color;-><init>(I)V
 Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$FloatValue;
 HSPLee/schimke/composeai/rcplayer/runtime/RcNamedValue$FloatValue;-><init>(F)V
 Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$Text;
+HSPLee/schimke/composeai/rcplayer/runtime/RcNamedValue$Text;-><init>(Ljava/lang/String;)V
 Lee/schimke/composeai/rcplayer/runtime/RcObservedValues;
 HSPLee/schimke/composeai/rcplayer/runtime/RcObservedValues;-><init>(Lkotlin/jvm/functions/Function1;)V
 HSPLee/schimke/composeai/rcplayer/runtime/RcObservedValues;-><init>(Lkotlin/jvm/functions/Function1;Ljava/util/LinkedHashMap;)V
@@ -405,6 +397,7 @@ HSPLee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda
 Lee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda11;
 HSPLee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda11;-><init>(Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)V
 HSPLee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda11;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+Lee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda12;
 Lee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda14;
 HSPLee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda14;-><init>(Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)V
 Lee/schimke/composeai/rcplayer/runtime/RcPlayerState$$ExternalSyntheticLambda15;
